@@ -318,7 +318,7 @@ A request for erasure does not wait for the deadline. `forget()` applies the end
 $lifecycle->forget($user); // or $user->forget() with HasLifecycle
 ```
 
-It returns `false` on a row that is already anonymised. Like `reactivate()`, it writes even when `dry_run` is on: the setting only governs `lifecycle:run`.
+It returns `false` on a row that is already anonymised. A deleted row is not tracked: calling `forget()` twice on it sends `SubjectDeleted` twice, so call it once per request. Like `reactivate()`, it writes even when `dry_run` is on: the setting only governs `lifecycle:run`.
 
 ## Anonymise
 

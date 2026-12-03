@@ -86,6 +86,18 @@ final class DoctrineDriverTest extends DoctrineTestCase
         self::assertSame(Stage::Erased, $lifecycle->stageOf($fresh));
     }
 
+    public function test_forgetting_deletes_a_recent_row_now(): void
+    {
+        $contact = new Contact(self::at('2025-12-01 09:00:00'));
+        $this->save($contact);
+
+        $id = (int) $contact->id;
+
+        self::assertTrue($this->lifecycleOf(Contact::class)->forget($contact));
+
+        self::assertNull($this->reload(Contact::class, $id));
+    }
+
     public function test_observe_mode_changes_nothing_in_the_database(): void
     {
         $member = new Member('dora@example.test', 'Dora', self::at('2019-01-01 09:00:00'));
