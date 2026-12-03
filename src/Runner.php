@@ -107,22 +107,28 @@ final class Runner
         foreach ($this->driver->candidates($policy, $selection) as $subject) {
             $report->add($policy, Step::Erase, $subject);
 
-            if ($options->dryRun) {
-                continue;
+            if (!$options->dryRun) {
+                $this->eraseSubject($policy, $subject, $now);
             }
-
-            if ($policy->ending === Ending::Delete) {
-                $this->driver->delete($policy, $subject);
-                $this->dispatch(new SubjectDeleted($policy, $subject, $now));
-
-                continue;
-            }
-
-            $values = $this->anonymiser->values($policy, $subject);
-
-            $this->driver->anonymise($policy, $subject, $values, $now);
-            $this->dispatch(new SubjectAnonymised($policy, $subject, $values, $now));
         }
+    }
+
+    /**
+     * Applies the ending of the policy to one row: delete or anonymise.
+     */
+    public function eraseSubject(Policy $policy, Subject $subject, \DateTimeImmutable $now): void
+    {
+        if ($policy->ending === Ending::Delete) {
+            $this->driver->delete($policy, $subject);
+            $this->dispatch(new SubjectDeleted($policy, $subject, $now));
+
+            return;
+        }
+
+        $values = $this->anonymiser->values($policy, $subject);
+
+        $this->driver->anonymise($policy, $subject, $values, $now);
+        $this->dispatch(new SubjectAnonymised($policy, $subject, $values, $now));
     }
 
     private function dispatch(object $event): void

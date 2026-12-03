@@ -6,6 +6,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- **FR** `Lifecycle::forget()` (et `forget()` sur le trait `HasLifecycle`) applique tout de suite la fin de la politique, anonymisation ou suppression, quand une personne demande l'effacement de ses données. Renvoie `false` sur une ligne déjà anonymisée.
+  **EN** `Lifecycle::forget()` (and `forget()` on the `HasLifecycle` trait) applies the ending of the policy right away, anonymise or delete, when a person asks for their data to be erased. Returns `false` on a row that is already anonymised.
+
 ## [1.0.4] - 2026-10-08
 
 ### Documentation

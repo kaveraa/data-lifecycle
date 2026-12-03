@@ -56,9 +56,7 @@ final class Lifecycle
         $policy = $this->policyOf($entity);
         $subject = $this->driver->subject($policy, $entity);
 
-        // We read only the columns the policy uses: an entity that is never
-        // anonymised has no anonymisation column.
-        if ($policy->ending === Ending::Anonymise && $subject->date($policy->fields->anonymisedAt) !== null) {
+        if ($this->isErased($policy, $subject)) {
             return Stage::Erased;
         }
 
@@ -94,9 +92,7 @@ final class Lifecycle
         $policy = $this->policyOf($entity);
         $subject = $this->driver->subject($policy, $entity);
 
-        // A row already anonymised does not come back. We read the column only if
-        // the policy anonymises: otherwise the entity has no such property.
-        if ($policy->ending === Ending::Anonymise && $subject->date($policy->fields->anonymisedAt) !== null) {
+        if ($this->isErased($policy, $subject)) {
             return false;
         }
 
@@ -106,6 +102,30 @@ final class Lifecycle
         $this->events?->dispatch(new SubjectReactivated($policy, $subject, $now));
 
         return true;
+    }
+
+    /**
+     * The person asks to be forgotten: the ending of the policy is applied now,
+     * without waiting. False if the row is already anonymised.
+     */
+    public function forget(object $entity): bool
+    {
+        $policy = $this->policyOf($entity);
+        $subject = $this->driver->subject($policy, $entity);
+
+        if ($this->isErased($policy, $subject)) {
+            return false;
+        }
+
+        $this->runner->eraseSubject($policy, $subject, $this->clock->now());
+
+        return true;
+    }
+
+    private function isErased(Policy $policy, Subject $subject): bool
+    {
+        // An entity that is never anonymised has no anonymisation column to read.
+        return $policy->ending === Ending::Anonymise && $subject->date($policy->fields->anonymisedAt) !== null;
     }
 
     private function policyOf(object $entity): Policy

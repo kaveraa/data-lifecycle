@@ -50,6 +50,7 @@ php artisan lifecycle:run      # for real
 - [Observe mode](#observe-mode)
 - [Warn the person](#warn-the-person)
 - [When the person comes back](#when-the-person-comes-back)
+- [When the person asks to be forgotten](#when-the-person-asks-to-be-forgotten)
 - [Anonymise](#anonymise)
 - [The activity signal](#the-activity-signal)
 - [Where a row stands](#where-a-row-stands)
@@ -308,6 +309,16 @@ public function login(Request $request, Lifecycle $lifecycle)
 ```
 
 `reactivate()` returns `false` on a row that is already anonymised: what is gone does not come back.
+
+## When the person asks to be forgotten
+
+A request for erasure does not wait for the deadline. `forget()` applies the ending of the policy now, anonymise or delete, and sends the same event as a run.
+
+```php
+$lifecycle->forget($user); // or $user->forget() with HasLifecycle
+```
+
+It returns `false` on a row that is already anonymised. A deleted row is not tracked: calling `forget()` twice on it sends `SubjectDeleted` twice, so call it once per request. Like `reactivate()`, it writes even when `dry_run` is on: the setting only governs `lifecycle:run`.
 
 ## Anonymise
 
