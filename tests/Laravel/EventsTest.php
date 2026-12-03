@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Kaveraa\DataLifecycle\Tests\Laravel;
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Kaveraa\DataLifecycle\Event\SubjectAnonymised;
 use Kaveraa\DataLifecycle\Event\SubjectDeleted;
@@ -63,6 +64,23 @@ final class EventsTest extends TestCase
         $this->lifecycle()->run();
 
         self::assertSame(['deleted:' . $ticket->id, 'anonymised:' . $user->id], $this->seen);
+    }
+
+    public function test_events_go_out_after_the_commit(): void
+    {
+        User::query()->create(['name' => 'Ines', 'email' => 'ines@example.test', 'last_active_at' => '2024-01-01 00:00:00']);
+
+        $outside = DB::transactionLevel();
+        $levels = [];
+
+        Event::listen(static function (SubjectWarned $event) use (&$levels): void {
+            $levels[] = DB::transactionLevel();
+        });
+
+        $this->moveTo('2026-12-05 09:00:00');
+        $this->lifecycle()->runFor(User::class);
+
+        self::assertSame([$outside], $levels);
     }
 
     public function test_observe_mode_stays_silent(): void

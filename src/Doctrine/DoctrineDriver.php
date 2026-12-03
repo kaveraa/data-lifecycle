@@ -14,6 +14,7 @@ use Kaveraa\DataLifecycle\Policy;
 use Kaveraa\DataLifecycle\Selection;
 use Kaveraa\DataLifecycle\Step;
 use Kaveraa\DataLifecycle\Subject;
+use Kaveraa\DataLifecycle\Transactional;
 use ReflectionMethod;
 
 /**
@@ -23,12 +24,14 @@ use ReflectionMethod;
  * Only the properties the policy needs are used: an entity that only has its
  * last sign of life works with a simple policy.
  *
- * Each write is followed by a flush per action (one action = one row, sometimes
- * several columns). That is one UPDATE per handled row: safe and readable, and it
- * does not depend on how the caller goes through the candidates.
+ * A single action (reactivate, forget) flushes at once. Inside a batch the
+ * flush waits for the end of the transaction: one flush per row would compare
+ * every loaded entity each time.
  */
-final class DoctrineDriver implements Driver
+final class DoctrineDriver implements Driver, Transactional
 {
+    private bool $batching = false;
+
     public function __construct(
         private readonly EntityManagerInterface $entities,
         private readonly PropertyNames $names = new PropertyNames(),
@@ -69,7 +72,7 @@ final class DoctrineDriver implements Driver
         // Date of the last reminder: for information only, written only if the property exists.
         $this->writeIfAny($meta, $subject->entity, $policy->fields->warnedAt, $at);
 
-        $this->entities->flush();
+        $this->flush();
     }
 
     public function disable(Policy $policy, Subject $subject, DateTimeImmutable $at): void
@@ -78,7 +81,7 @@ final class DoctrineDriver implements Driver
 
         $this->write($meta, $subject->entity, $this->of($meta, $policy->fields->disabledAt, 'disabled_at'), $at);
 
-        $this->entities->flush();
+        $this->flush();
     }
 
     /**
@@ -94,14 +97,14 @@ final class DoctrineDriver implements Driver
 
         $this->write($meta, $subject->entity, $this->of($meta, $policy->fields->anonymisedAt, 'anonymised_at'), $at);
 
-        $this->entities->flush();
+        $this->flush();
     }
 
     public function delete(Policy $policy, Subject $subject): void
     {
         // Doctrine has no soft delete: forceDelete has nothing to skip here.
         $this->entities->remove($subject->entity);
-        $this->entities->flush();
+        $this->flush();
     }
 
     public function reactivate(Policy $policy, Subject $subject, DateTimeImmutable $at): void
@@ -117,7 +120,21 @@ final class DoctrineDriver implements Driver
         $this->writeIfAny($meta, $subject->entity, $policy->fields->warnedAt, null);
         $this->writeIfAny($meta, $subject->entity, $policy->fields->disabledAt, null);
 
-        $this->entities->flush();
+        $this->flush();
+    }
+
+    public function transaction(Policy $policy, callable $writes): void
+    {
+        $this->batching = true;
+
+        try {
+            $this->entities->wrapInTransaction(function () use ($writes): void {
+                $writes();
+                $this->entities->flush();
+            });
+        } finally {
+            $this->batching = false;
+        }
     }
 
     public function find(Policy $policy, int|string $id): ?Subject
@@ -272,6 +289,13 @@ final class DoctrineDriver implements Driver
         }
 
         return $id instanceof \Stringable ? (string) $id : spl_object_id($entity);
+    }
+
+    private function flush(): void
+    {
+        if (!$this->batching) {
+            $this->entities->flush();
+        }
     }
 
     /**

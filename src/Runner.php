@@ -58,6 +58,7 @@ final class Runner
         return $report;
     }
 
+
     private function warn(Policy $policy, RunOptions $options, Report $report, \DateTimeImmutable $now): void
     {
         foreach ($policy->warnBefore as $index => $ignored) {
@@ -67,19 +68,13 @@ final class Runner
                 continue;
             }
 
-            foreach ($this->driver->candidates($policy, new Selection(Step::Warn, $cutoff, $index, $options->limit)) as $subject) {
-                $report->add($policy, Step::Warn, $subject);
-
-                if ($options->dryRun) {
-                    continue;
-                }
-
+            $this->apply($policy, new Selection(Step::Warn, $cutoff, $index, $options->limit), $options, $report, function (Subject $subject) use ($policy, $index, $now): object {
                 $this->driver->markWarned($policy, $subject, $index, $now);
 
                 $since = $subject->date($policy->fields->since);
 
-                $this->dispatch(new SubjectWarned($policy, $subject, $index, $policy->dueAt($since ?? $now)));
-            }
+                return new SubjectWarned($policy, $subject, $index, $policy->dueAt($since ?? $now));
+            });
         }
     }
 
@@ -87,29 +82,51 @@ final class Runner
     {
         $selection = new Selection(Step::Disable, $policy->disableCutoff($now), limit: $options->limit);
 
-        foreach ($this->driver->candidates($policy, $selection) as $subject) {
-            $report->add($policy, Step::Disable, $subject);
-
-            if ($options->dryRun) {
-                continue;
-            }
-
+        $this->apply($policy, $selection, $options, $report, function (Subject $subject) use ($policy, $now): object {
             $this->driver->disable($policy, $subject, $now);
 
-            $this->dispatch(new SubjectDisabled($policy, $subject, $now, $policy->grace?->add($now)));
-        }
+            return new SubjectDisabled($policy, $subject, $now, $policy->grace?->add($now));
+        });
     }
 
     private function erase(Policy $policy, RunOptions $options, Report $report, \DateTimeImmutable $now): void
     {
         $selection = new Selection(Step::Erase, $policy->eraseCutoff($now), limit: $options->limit);
 
-        foreach ($this->driver->candidates($policy, $selection) as $subject) {
-            $report->add($policy, Step::Erase, $subject);
+        $this->apply($policy, $selection, $options, $report, fn (Subject $subject): object => $this->erasing($policy, $subject, $now));
+    }
 
-            if (!$options->dryRun) {
-                $this->eraseSubject($policy, $subject, $now);
+    /**
+     * Writes the whole batch, in one transaction when the driver can, then
+     * sends the events: a listener never hears about a write that was rolled back.
+     *
+     * @param callable(Subject): object $write writes one row and returns its event
+     */
+    private function apply(Policy $policy, Selection $selection, RunOptions $options, Report $report, callable $write): void
+    {
+        $subjects = [];
+
+        foreach ($this->driver->candidates($policy, $selection) as $subject) {
+            $report->add($policy, $selection->step, $subject);
+            $subjects[] = $subject;
+        }
+
+        if ($options->dryRun || $subjects === []) {
+            return;
+        }
+
+        $events = [];
+
+        $writes = function () use ($subjects, $write, &$events): void {
+            foreach ($subjects as $subject) {
+                $events[] = $write($subject);
             }
+        };
+
+        $this->driver instanceof Transactional ? $this->driver->transaction($policy, $writes) : $writes();
+
+        foreach ($events as $event) {
+            $this->dispatch($event);
         }
     }
 
@@ -118,17 +135,22 @@ final class Runner
      */
     public function eraseSubject(Policy $policy, Subject $subject, \DateTimeImmutable $now): void
     {
+        $this->dispatch($this->erasing($policy, $subject, $now));
+    }
+
+    private function erasing(Policy $policy, Subject $subject, \DateTimeImmutable $now): object
+    {
         if ($policy->ending === Ending::Delete) {
             $this->driver->delete($policy, $subject);
-            $this->dispatch(new SubjectDeleted($policy, $subject, $now));
 
-            return;
+            return new SubjectDeleted($policy, $subject, $now);
         }
 
         $values = $this->anonymiser->values($policy, $subject);
 
         $this->driver->anonymise($policy, $subject, $values, $now);
-        $this->dispatch(new SubjectAnonymised($policy, $subject, $values, $now));
+
+        return new SubjectAnonymised($policy, $subject, $values, $now);
     }
 
     private function dispatch(object $event): void

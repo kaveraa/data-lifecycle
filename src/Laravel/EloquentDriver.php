@@ -15,6 +15,7 @@ use Kaveraa\DataLifecycle\Policy;
 use Kaveraa\DataLifecycle\Selection;
 use Kaveraa\DataLifecycle\Step;
 use Kaveraa\DataLifecycle\Subject;
+use Kaveraa\DataLifecycle\Transactional;
 
 /**
  * The Eloquent driver: it turns retention policies into queries.
@@ -23,7 +24,7 @@ use Kaveraa\DataLifecycle\Subject;
  * column never appears in the query; without anonymisation, the anonymisation
  * date does not either. So we do not force any schema.
  */
-final class EloquentDriver implements Driver
+final class EloquentDriver implements Driver, Transactional
 {
     /**
      * @return iterable<Subject>
@@ -121,6 +122,11 @@ final class EloquentDriver implements Driver
         }
 
         $this->write($policy, $subject, $values);
+    }
+
+    public function transaction(Policy $policy, callable $writes): void
+    {
+        $this->model($policy)->getConnection()->transaction($writes(...));
     }
 
     public function find(Policy $policy, int|string $id): ?Subject
