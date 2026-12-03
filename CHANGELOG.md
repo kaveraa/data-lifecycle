@@ -11,6 +11,11 @@
 - **FR** `Lifecycle::forget()` (et `forget()` sur le trait `HasLifecycle`) applique tout de suite la fin de la politique, anonymisation ou suppression, quand une personne demande l'effacement de ses données. Renvoie `false` sur une ligne déjà anonymisée.
   **EN** `Lifecycle::forget()` (and `forget()` on the `HasLifecycle` trait) applies the ending of the policy right away, anonymise or delete, when a person asks for their data to be erased. Returns `false` on a row that is already anonymised.
 
+### Changed
+
+- **FR** Chaque lot d'une étape est écrit dans une seule transaction, et les événements partent après le commit : 5 000 lignes passent de 145 s à 0,2 s avec Doctrine, et de 34 s à 0,5 s avec Eloquent (SQLite sur disque). Un pilote maison peut faire de même en implémentant `Transactional`.
+  **EN** Each batch of a step is written in one transaction, and the events go out after the commit: 5,000 rows go from 145 s to 0.2 s with Doctrine, and from 34 s to 0.5 s with Eloquent (SQLite on disk). A custom driver can do the same by implementing `Transactional`.
+
 ## [1.0.4] - 2026-10-08
 
 ### Documentation
