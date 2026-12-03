@@ -76,6 +76,14 @@ trait HasLifecycle
         return app(Lifecycle::class)->reactivate($this);
     }
 
+    /**
+     * The person asks to be forgotten. False if the row is already anonymised.
+     */
+    public function forget(): bool
+    {
+        return app(Lifecycle::class)->forget($this);
+    }
+
     private function lifecyclePolicy(): ?Policy
     {
         return app(PolicyRegistry::class)->for($this);

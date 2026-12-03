@@ -59,4 +59,19 @@ final class ReactivationTest extends TestCase
         self::assertSame(1, User::query()->count());
         self::assertSame('sacha@example.test', $user->fresh()->email);
     }
+
+    public function test_forgetting_erases_an_active_row_now(): void
+    {
+        $user = User::query()->create([
+            'name' => 'Nina',
+            'email' => 'nina@example.test',
+            'last_active_at' => '2026-12-01 00:00:00',
+        ]);
+
+        self::assertTrue($user->forget());
+
+        self::assertSame(Stage::Erased, $user->fresh()->lifecycleStage());
+        self::assertNotSame('nina@example.test', $user->fresh()->email);
+        self::assertFalse($user->fresh()->forget());
+    }
 }

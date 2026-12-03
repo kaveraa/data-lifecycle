@@ -8,6 +8,8 @@ use DateTimeImmutable;
 use Kaveraa\DataLifecycle\Anonymiser;
 use Kaveraa\DataLifecycle\Duration;
 use Kaveraa\DataLifecycle\Ending;
+use Kaveraa\DataLifecycle\Event\SubjectAnonymised;
+use Kaveraa\DataLifecycle\Event\SubjectDeleted;
 use Kaveraa\DataLifecycle\Event\SubjectReactivated;
 use Kaveraa\DataLifecycle\Exception\InvalidPolicy;
 use Kaveraa\DataLifecycle\FrozenClock;
@@ -100,6 +102,38 @@ final class LifecycleTest extends TestCase
         self::assertSame([], $this->events->events);
     }
 
+    public function test_forgetting_anonymises_the_row_now(): void
+    {
+        $row = new Row(1, ['last_active_at' => new DateTimeImmutable('2026-01-01'), 'email' => 'lea@example.org']);
+        $this->driver->seed(Row::class, $row);
+
+        self::assertTrue($this->lifecycle()->forget($row));
+
+        self::assertNotSame('lea@example.org', $row->get('email'));
+        self::assertSame(Stage::Erased, $this->lifecycle()->stageOf($row));
+        self::assertCount(1, $this->events->of(SubjectAnonymised::class));
+    }
+
+    public function test_forgetting_deletes_the_row_when_the_policy_deletes(): void
+    {
+        $row = new Row(1, ['last_active_at' => new DateTimeImmutable('2026-01-01')]);
+        $this->driver->seed(Row::class, $row);
+
+        self::assertTrue($this->lifecycle(Ending::Delete)->forget($row));
+
+        self::assertCount(1, $this->events->of(SubjectDeleted::class));
+    }
+
+    public function test_an_anonymised_row_is_not_forgotten_twice(): void
+    {
+        $row = new Row(1, ['anonymised_at' => new DateTimeImmutable('2026-01-01')]);
+        $this->driver->seed(Row::class, $row);
+
+        self::assertFalse($this->lifecycle()->forget($row));
+        self::assertSame([], $this->driver->writes);
+        self::assertSame([], $this->events->events);
+    }
+
     public function test_observe_runs_every_policy_without_writing(): void
     {
         $this->driver->seed(Row::class, new Row(1, ['last_active_at' => new DateTimeImmutable('2020-01-01'), 'email' => 'lea@example.org']));
@@ -126,12 +160,12 @@ final class LifecycleTest extends TestCase
         $this->lifecycle()->stageOf(new \stdClass());
     }
 
-    private function lifecycle(): Lifecycle
+    private function lifecycle(Ending $ending = Ending::Anonymise): Lifecycle
     {
         $policy = new Policy(
             subject: Row::class,
             keepFor: Duration::parse('3 years'),
-            ending: Ending::Anonymise,
+            ending: $ending,
             warnBefore: ['30 days'],
             grace: Duration::parse('30 days'),
             anonymise: ['email' => Strategy::Email],

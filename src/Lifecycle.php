@@ -108,6 +108,24 @@ final class Lifecycle
         return true;
     }
 
+    /**
+     * The person asks to be forgotten: the ending of the policy is applied now,
+     * without waiting. False if the row is already anonymised.
+     */
+    public function forget(object $entity): bool
+    {
+        $policy = $this->policyOf($entity);
+        $subject = $this->driver->subject($policy, $entity);
+
+        if ($policy->ending === Ending::Anonymise && $subject->date($policy->fields->anonymisedAt) !== null) {
+            return false;
+        }
+
+        $this->runner->eraseSubject($policy, $subject, $this->clock->now());
+
+        return true;
+    }
+
     private function policyOf(object $entity): Policy
     {
         return $this->policies->for($entity) ?? throw InvalidPolicy::unknownSubject($entity::class);
