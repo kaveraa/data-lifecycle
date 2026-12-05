@@ -68,7 +68,6 @@ final class DataLifecycleServiceProvider extends ServiceProvider
 
         $this->app->singleton(TrackActivity::class, static fn (Application $app): TrackActivity => new TrackActivity(
             $app->make(PolicyRegistry::class),
-            $app->make(Fields::class),
             $app->make(ClockInterface::class),
             (int) $app->make('config')->get('data-lifecycle.activity.throttle', 15),
         ));
