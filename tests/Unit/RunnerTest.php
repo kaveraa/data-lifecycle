@@ -103,6 +103,47 @@ final class RunnerTest extends TestCase
         self::assertSame('2026-01-01', $warned->dueAt->format('Y-m-d'));
     }
 
+    public function test_a_failing_listener_does_not_silence_the_other_events(): void
+    {
+        $policy = $this->policy();
+        $this->driver->seed(
+            self::SUBJECT,
+            new Row(1, ['last_active_at' => new DateTimeImmutable('2023-01-01')]),
+            new Row(2, ['last_active_at' => new DateTimeImmutable('2023-01-01')]),
+        );
+
+        $heard = [];
+        $events = new class ($heard) implements \Psr\EventDispatcher\EventDispatcherInterface {
+            /** @param list<int|string> $heard */
+            public function __construct(private array &$heard)
+            {
+            }
+
+            public function dispatch(object $event): object
+            {
+                \assert($event instanceof SubjectWarned);
+                $this->heard[] = $event->subject->id;
+
+                if ($event->subject->id === 1) {
+                    throw new \RuntimeException('mail server down');
+                }
+
+                return $event;
+            }
+        };
+
+        $this->clock->moveTo('2025-12-05');
+
+        try {
+            (new Runner($this->driver, $this->clock, new Anonymiser(), $events))->run($policy);
+            self::fail('The listener error must come back to the caller.');
+        } catch (\RuntimeException $error) {
+            self::assertSame('mail server down', $error->getMessage());
+        }
+
+        self::assertSame([1, 2], $heard);
+    }
+
     public function test_observe_mode_writes_nothing(): void
     {
         $policy = $this->policy();

@@ -125,8 +125,19 @@ final class Runner
 
         $this->driver instanceof Transactional ? $this->driver->transaction($policy, $writes) : $writes();
 
+        // A failing listener must not keep the others from hearing about rows already written.
+        $failure = null;
+
         foreach ($events as $event) {
-            $this->dispatch($event);
+            try {
+                $this->dispatch($event);
+            } catch (\Throwable $error) {
+                $failure ??= $error;
+            }
+        }
+
+        if ($failure !== null) {
+            throw $failure;
         }
     }
 
