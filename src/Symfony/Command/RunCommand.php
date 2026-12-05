@@ -68,7 +68,7 @@ final class RunCommand extends Command
             steps: ConsoleSupport::steps($steps),
         );
 
-        $report = $this->reportFor(ConsoleSupport::subjects($this->lifecycle->policies(), $subjects), $options);
+        $report = $this->lifecycle->run($options, ConsoleSupport::subjects($this->lifecycle->policies(), $subjects));
 
         $io->title($observe ? 'Cycle de vie des données : observation seulement' : 'Cycle de vie des données');
 
@@ -87,23 +87,5 @@ final class RunCommand extends Command
         $io->success(sprintf('%d ligne(s) traitées.', $report->total()));
 
         return Command::SUCCESS;
-    }
-
-    /**
-     * @param list<string> $subjects
-     */
-    private function reportFor(array $subjects, RunOptions $options): Report
-    {
-        if ($subjects === []) {
-            return $this->lifecycle->run($options);
-        }
-
-        $report = new Report($options->dryRun, $options->samples);
-
-        foreach ($subjects as $subject) {
-            $report->merge($this->lifecycle->runFor($subject, $options));
-        }
-
-        return $report;
     }
 }

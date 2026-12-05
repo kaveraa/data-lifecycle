@@ -25,9 +25,14 @@ final class Lifecycle
     ) {
     }
 
-    public function run(RunOptions $options = new RunOptions()): Report
+    /**
+     * @param list<string> $subjects only these classes, all of them when empty
+     */
+    public function run(RunOptions $options = new RunOptions(), array $subjects = []): Report
     {
-        return $this->runner->runAll($this->policies->all(), $options);
+        $policies = $subjects === [] ? $this->policies->all() : array_map($this->policies->get(...), $subjects);
+
+        return $this->runner->runAll($policies, $options);
     }
 
     /**

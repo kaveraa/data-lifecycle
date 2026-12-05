@@ -32,8 +32,14 @@ final class Subject
 
     public function date(string $field): ?DateTimeImmutable
     {
-        $value = $this->get($field);
+        return self::toDate($this->get($field));
+    }
 
+    /**
+     * @internal shared with the activity signal
+     */
+    public static function toDate(mixed $value): ?DateTimeImmutable
+    {
         if ($value instanceof DateTimeImmutable) {
             return $value;
         }

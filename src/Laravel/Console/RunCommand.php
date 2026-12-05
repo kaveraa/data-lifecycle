@@ -56,15 +56,7 @@ final class RunCommand extends Command
 
         $subjects = array_values(array_filter(array_map(strval(...), (array) $this->option('subject'))));
 
-        if ($subjects === []) {
-            $report = $lifecycle->run($options);
-        } else {
-            $report = new Report($options->dryRun, $options->samples);
-
-            foreach ($subjects as $subject) {
-                $report->merge($lifecycle->runFor($subject, $options));
-            }
-        }
+        $report = $lifecycle->run($options, $subjects);
 
         $this->show($report, $dryRun, $forced);
 

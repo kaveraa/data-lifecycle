@@ -7,10 +7,10 @@ namespace Kaveraa\DataLifecycle\Laravel\Middleware;
 use Closure;
 use DateInterval;
 use DateTimeImmutable;
-use DateTimeInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Kaveraa\DataLifecycle\PolicyRegistry;
+use Kaveraa\DataLifecycle\Subject;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -81,33 +81,12 @@ final class TrackActivity
 
     private function isStale(mixed $last, DateTimeImmutable $now): bool
     {
-        $moment = $this->toDate($last);
+        $moment = Subject::toDate($last);
 
         if ($moment === null) {
             return true;
         }
 
         return $moment <= $now->sub(new DateInterval('PT' . $this->throttle . 'M'));
-    }
-
-    private function toDate(mixed $value): ?DateTimeImmutable
-    {
-        if ($value instanceof DateTimeImmutable) {
-            return $value;
-        }
-
-        if ($value instanceof DateTimeInterface) {
-            return DateTimeImmutable::createFromInterface($value);
-        }
-
-        if (is_string($value) && $value !== '') {
-            return new DateTimeImmutable($value);
-        }
-
-        if (is_int($value)) {
-            return (new DateTimeImmutable())->setTimestamp($value);
-        }
-
-        return null;
     }
 }

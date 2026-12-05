@@ -61,30 +61,12 @@ final class ReportCommand extends Command
             ? $this->policies->all()
             : array_map(fn (string $subject) => $this->policies->get($subject), $subjects));
 
-        $report = $this->reportFor($subjects, $options);
+        $report = $this->lifecycle->run($options, $subjects);
 
         ConsoleSupport::table($io, $report);
 
         $io->info(sprintf('%d ligne(s) seraient traitées. Rien n\'a été écrit.', $report->total()));
 
         return Command::SUCCESS;
-    }
-
-    /**
-     * @param list<string> $subjects
-     */
-    private function reportFor(array $subjects, RunOptions $options): Report
-    {
-        if ($subjects === []) {
-            return $this->lifecycle->run($options);
-        }
-
-        $report = new Report($options->dryRun, $options->samples);
-
-        foreach ($subjects as $subject) {
-            $report->merge($this->lifecycle->runFor($subject, $options));
-        }
-
-        return $report;
     }
 }
