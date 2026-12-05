@@ -49,7 +49,7 @@ final class LifecycleJourneyTest extends TestCase
         self::assertSame(0, $report->countFor(User::class, Step::Warn));
 
         // Seven days before the deadline: second reminder.
-        $this->moveTo('2026-12-28 09:00:00');
+        $this->moveTo('2026-12-25 09:00:00');
         $report = $this->lifecycle()->run();
 
         self::assertSame(1, $report->countFor(User::class, Step::Warn));

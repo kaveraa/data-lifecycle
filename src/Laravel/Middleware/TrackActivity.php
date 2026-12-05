@@ -7,11 +7,10 @@ namespace Kaveraa\DataLifecycle\Laravel\Middleware;
 use Closure;
 use DateInterval;
 use DateTimeImmutable;
-use DateTimeInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
-use Kaveraa\DataLifecycle\Fields;
 use Kaveraa\DataLifecycle\PolicyRegistry;
+use Kaveraa\DataLifecycle\Subject;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -23,7 +22,6 @@ final class TrackActivity
 {
     public function __construct(
         private readonly PolicyRegistry $policies,
-        private readonly Fields $fields,
         private readonly ClockInterface $clock,
         private readonly int $throttle = 15,
     ) {
@@ -50,52 +48,45 @@ final class TrackActivity
             return;
         }
 
-        $field = $this->policies->for($user)?->fields->since ?? $this->fields->since;
+        $policy = $this->policies->for($user);
+
+        if ($policy === null) {
+            return;
+        }
+
+        $fields = $policy->fields;
         $now = $this->clock->now();
 
         // The value is already loaded: we decide without querying the database.
-        if (!$this->isStale($user->getAttribute($field), $now)) {
+        if (!$this->isStale($user->getAttribute($fields->since), $now)) {
             return;
+        }
+
+        $values = [$fields->since => $now];
+
+        // A person who comes back starts the reminders over, or the next ones would be skipped.
+        if ($policy->warnBefore !== [] && (int) $user->getAttribute($fields->warnStage) > 0) {
+            $values[$fields->warnStage] = 0;
+            $values[$fields->warnedAt] = null;
         }
 
         $user->newModelQuery()->toBase()
             ->where($user->getKeyName(), '=', $user->getKey())
-            ->update([$field => $now]);
+            ->update($values);
 
         // No save(): updated_at must not change.
-        $user->forceFill([$field => $now]);
+        $user->forceFill($values);
         $user->syncOriginal();
     }
 
     private function isStale(mixed $last, DateTimeImmutable $now): bool
     {
-        $moment = $this->toDate($last);
+        $moment = Subject::toDate($last);
 
         if ($moment === null) {
             return true;
         }
 
         return $moment <= $now->sub(new DateInterval('PT' . $this->throttle . 'M'));
-    }
-
-    private function toDate(mixed $value): ?DateTimeImmutable
-    {
-        if ($value instanceof DateTimeImmutable) {
-            return $value;
-        }
-
-        if ($value instanceof DateTimeInterface) {
-            return DateTimeImmutable::createFromInterface($value);
-        }
-
-        if (is_string($value) && $value !== '') {
-            return new DateTimeImmutable($value);
-        }
-
-        if (is_int($value)) {
-            return (new DateTimeImmutable())->setTimestamp($value);
-        }
-
-        return null;
     }
 }

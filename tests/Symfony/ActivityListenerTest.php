@@ -38,6 +38,20 @@ final class ActivityListenerTest extends DoctrineTestCase
         self::assertSame('2023-01-01 12:00', $this->reload(Member::class, (int) $member->id)->lastActiveAt?->format('Y-m-d H:i'));
     }
 
+    public function test_coming_back_starts_the_reminders_over(): void
+    {
+        $member = new Member('nina@example.test', 'Nina', self::at('2019-01-01 09:00:00'));
+        $member->lifecycleWarnStage = 1;
+        $member->lifecycleWarnedAt = self::at('2022-12-01 09:00:00');
+        $this->save($member);
+
+        $this->listen($member)->onRequest($this->request());
+
+        $reloaded = $this->reload(Member::class, (int) $member->id);
+        self::assertSame(0, $reloaded->lifecycleWarnStage);
+        self::assertNull($reloaded->lifecycleWarnedAt);
+    }
+
     public function test_nothing_is_written_again_before_the_window_is_over(): void
     {
         $member = $this->member('2023-01-01 11:50:00');

@@ -80,6 +80,19 @@ final class ActivityListener implements EventSubscriberInterface
         // Write through the metadata: no entity is required to have a setter.
         $meta->setFieldValue($user, $property, $now);
 
+        // A person who comes back starts the reminders over, or the next ones would be skipped.
+        $stage = $policy->warnBefore === [] ? null : $this->names->find($meta, $policy->fields->warnStage);
+
+        if ($stage !== null && (int) $meta->getFieldValue($user, $stage) > 0) {
+            $meta->setFieldValue($user, $stage, 0);
+
+            $warnedAt = $this->names->find($meta, $policy->fields->warnedAt);
+
+            if ($warnedAt !== null) {
+                $meta->setFieldValue($user, $warnedAt, null);
+            }
+        }
+
         $this->entities->flush();
     }
 }

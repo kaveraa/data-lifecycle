@@ -57,8 +57,8 @@ final class RunnerTest extends TestCase
         // The same day, we do not warn twice.
         self::assertTrue($this->play($policy)->isEmpty());
 
-        // 4 days before the deadline: second reminder.
-        $this->clock->moveTo('2025-12-28');
+        // 7 days before the deadline: second reminder.
+        $this->clock->moveTo('2025-12-25');
         self::assertSame(1, $this->play($policy)->countFor(self::SUBJECT, Step::Warn));
         self::assertSame(2, $this->row()->get('lifecycle_warn_stage'));
 
@@ -103,12 +103,84 @@ final class RunnerTest extends TestCase
         self::assertSame('2026-01-01', $warned->dueAt->format('Y-m-d'));
     }
 
+    public function test_a_late_row_is_warned_in_full_before_it_is_disabled(): void
+    {
+        $policy = $this->policy();
+        $this->driver->seed(self::SUBJECT, new Row(1, ['last_active_at' => new DateTimeImmutable('2020-01-01')]));
+
+        // Long past the deadline: one reminder only, and the row stays open.
+        $this->clock->moveTo('2025-03-01');
+        $report = $this->play($policy);
+        self::assertSame(1, $report->countFor(self::SUBJECT, Step::Warn));
+        self::assertSame(0, $report->countFor(self::SUBJECT, Step::Disable));
+
+        $first = $this->events->of(SubjectWarned::class)[0];
+        self::assertInstanceOf(SubjectWarned::class, $first);
+        self::assertSame(0, $first->warnIndex);
+        self::assertSame('2025-03-08', $first->dueAt->format('Y-m-d'));
+
+        // Next run: the last reminder, still no disabling.
+        $this->clock->moveTo('2025-03-02');
+        $report = $this->play($policy);
+        self::assertSame(1, $report->countFor(self::SUBJECT, Step::Warn));
+        self::assertSame(0, $report->countFor(self::SUBJECT, Step::Disable));
+
+        // Before the last reminder has run its course: nothing.
+        $this->clock->moveTo('2025-03-08');
+        self::assertTrue($this->play($policy)->isEmpty());
+
+        // Seven days after the last reminder: disabled.
+        $this->clock->moveTo('2025-03-09');
+        self::assertSame(1, $this->play($policy)->countFor(self::SUBJECT, Step::Disable));
+    }
+
+    public function test_a_failing_listener_does_not_silence_the_other_events(): void
+    {
+        $policy = $this->policy();
+        $this->driver->seed(
+            self::SUBJECT,
+            new Row(1, ['last_active_at' => new DateTimeImmutable('2023-01-01')]),
+            new Row(2, ['last_active_at' => new DateTimeImmutable('2023-01-01')]),
+        );
+
+        $heard = [];
+        $events = new class ($heard) implements \Psr\EventDispatcher\EventDispatcherInterface {
+            /** @param list<int|string> $heard */
+            public function __construct(private array &$heard)
+            {
+            }
+
+            public function dispatch(object $event): object
+            {
+                \assert($event instanceof SubjectWarned);
+                $this->heard[] = $event->subject->id;
+
+                if ($event->subject->id === 1) {
+                    throw new \RuntimeException('mail server down');
+                }
+
+                return $event;
+            }
+        };
+
+        $this->clock->moveTo('2025-12-05');
+
+        try {
+            (new Runner($this->driver, $this->clock, new Anonymiser(), $events))->run($policy);
+            self::fail('The listener error must come back to the caller.');
+        } catch (\RuntimeException $error) {
+            self::assertSame('mail server down', $error->getMessage());
+        }
+
+        self::assertSame([1, 2], $heard);
+    }
+
     public function test_observe_mode_writes_nothing(): void
     {
         $policy = $this->policy();
         $this->driver->seed(
             self::SUBJECT,
-            new Row(1, ['last_active_at' => new DateTimeImmutable('2020-01-01'), 'email' => 'lea@example.org', 'name' => 'Lea']),
+            new Row(1, self::warned(['last_active_at' => new DateTimeImmutable('2020-01-01'), 'email' => 'lea@example.org', 'name' => 'Lea'])),
             new Row(2, ['last_active_at' => new DateTimeImmutable('2024-12-20'), 'email' => 'sam@example.org', 'name' => 'Sam']),
         );
 
@@ -123,7 +195,7 @@ final class RunnerTest extends TestCase
         self::assertSame('lea@example.org', $this->row()->get('email'));
         self::assertNull($this->row()->get('disabled_at'));
         self::assertNull($this->row()->get('anonymised_at'));
-        self::assertNull($this->row()->get('lifecycle_warn_stage'));
+        self::assertSame(2, $this->row()->get('lifecycle_warn_stage'));
         self::assertSame([], $this->events->events);
     }
 
@@ -178,7 +250,7 @@ final class RunnerTest extends TestCase
         $policy = $this->policy();
 
         foreach (range(1, 10) as $id) {
-            $this->driver->seed(self::SUBJECT, new Row($id, ['last_active_at' => new DateTimeImmutable('2020-01-01'), 'email' => 'a@example.org']));
+            $this->driver->seed(self::SUBJECT, new Row($id, self::warned(['last_active_at' => new DateTimeImmutable('2020-01-01'), 'email' => 'a@example.org'])));
         }
 
         $this->clock->moveTo('2026-01-02');
@@ -225,12 +297,11 @@ final class RunnerTest extends TestCase
         $report = $this->runner()->runAll([$users, $invitations], RunOptions::observe());
 
         self::assertSame(1, $report->countFor(self::SUBJECT, Step::Warn));
-        self::assertSame(1, $report->countFor(self::SUBJECT, Step::Disable));
+        self::assertSame(0, $report->countFor(self::SUBJECT, Step::Disable));
         self::assertSame(1, $report->countFor('App\Entity\Invitation', Step::Erase));
 
-        // In observe mode, nothing is written: the same row therefore appears
-        // in the reminder and in the disable step, as in a real run.
-        self::assertSame(3, $report->total());
+        // A row never warned waits for its reminders before being disabled.
+        self::assertSame(2, $report->total());
     }
 
     private function policy(): Policy
@@ -243,6 +314,18 @@ final class RunnerTest extends TestCase
             grace: Duration::parse('30 days'),
             anonymise: ['email' => Strategy::Email, 'name' => Strategy::Redact],
         );
+    }
+
+    /**
+     * A row that already received both reminders of the test policy, long ago.
+     *
+     * @param array<string, mixed> $fields
+     *
+     * @return array<string, mixed>
+     */
+    private static function warned(array $fields): array
+    {
+        return $fields + ['lifecycle_warn_stage' => 2, 'lifecycle_warned_at' => new DateTimeImmutable('2025-06-01')];
     }
 
     private function play(Policy $policy, RunOptions $options = new RunOptions()): Report

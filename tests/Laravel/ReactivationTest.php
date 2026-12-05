@@ -26,7 +26,7 @@ final class ReactivationTest extends TestCase
         // Reminders then disable.
         $this->moveTo('2026-12-05 09:00:00');
         $this->lifecycle()->run();
-        $this->moveTo('2026-12-28 09:00:00');
+        $this->moveTo('2026-12-25 09:00:00');
         $this->lifecycle()->run();
         $this->moveTo('2027-01-02 09:00:00');
         $this->lifecycle()->run();

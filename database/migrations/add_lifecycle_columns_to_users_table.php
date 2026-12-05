@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -35,6 +36,11 @@ return new class extends Migration {
             $table->index('last_active_at');
             $table->index('disabled_at');
         });
+
+        // A row without a date is never handled: existing rows start from their last known date.
+        DB::table('users')->whereNull('last_active_at')->update([
+            'last_active_at' => DB::raw('COALESCE(updated_at, created_at, CURRENT_TIMESTAMP)'),
+        ]);
     }
 
     public function down(): void

@@ -61,7 +61,8 @@ final class Runner
 
     private function warn(Policy $policy, RunOptions $options, Report $report, \DateTimeImmutable $now): void
     {
-        foreach ($policy->warnBefore as $index => $ignored) {
+        // From the last reminder down: a late row gets one reminder per run, never all at once.
+        foreach (array_reverse(array_keys($policy->warnBefore)) as $index) {
             $cutoff = $policy->warnCutoff($index, $now);
 
             if ($cutoff === null) {
@@ -73,14 +74,14 @@ final class Runner
 
                 $since = $subject->date($policy->fields->since);
 
-                return new SubjectWarned($policy, $subject, $index, $policy->dueAt($since ?? $now));
+                return new SubjectWarned($policy, $subject, $index, $policy->dueAt($since ?? $now, $now));
             });
         }
     }
 
     private function disable(Policy $policy, RunOptions $options, Report $report, \DateTimeImmutable $now): void
     {
-        $selection = new Selection(Step::Disable, $policy->disableCutoff($now), limit: $options->limit);
+        $selection = new Selection(Step::Disable, $policy->disableCutoff($now), limit: $options->limit, warnedBy: $policy->warnedCutoff($now));
 
         $this->apply($policy, $selection, $options, $report, function (Subject $subject) use ($policy, $now): object {
             $this->driver->disable($policy, $subject, $now);
@@ -91,7 +92,8 @@ final class Runner
 
     private function erase(Policy $policy, RunOptions $options, Report $report, \DateTimeImmutable $now): void
     {
-        $selection = new Selection(Step::Erase, $policy->eraseCutoff($now), limit: $options->limit);
+        $warnedBy = $policy->hasDisableStep() ? null : $policy->warnedCutoff($now);
+        $selection = new Selection(Step::Erase, $policy->eraseCutoff($now), limit: $options->limit, warnedBy: $warnedBy);
 
         $this->apply($policy, $selection, $options, $report, fn (Subject $subject): object => $this->erasing($policy, $subject, $now));
     }
@@ -125,8 +127,19 @@ final class Runner
 
         $this->driver instanceof Transactional ? $this->driver->transaction($policy, $writes) : $writes();
 
+        // A failing listener must not keep the others from hearing about rows already written.
+        $failure = null;
+
         foreach ($events as $event) {
-            $this->dispatch($event);
+            try {
+                $this->dispatch($event);
+            } catch (\Throwable $error) {
+                $failure ??= $error;
+            }
+        }
+
+        if ($failure !== null) {
+            throw $failure;
         }
     }
 

@@ -20,6 +20,8 @@ final class DoctrineDriverTest extends DoctrineTestCase
     public function test_coming_back_during_the_grace_period_resets_everything(): void
     {
         $member = new Member('carla@example.test', 'Carla', self::at('2019-01-01 09:00:00'));
+        $member->lifecycleWarnStage = 2;
+        $member->lifecycleWarnedAt = self::at('2022-06-01 09:00:00');
         $this->save($member);
 
         $id = (int) $member->id;
@@ -101,6 +103,8 @@ final class DoctrineDriverTest extends DoctrineTestCase
     public function test_observe_mode_changes_nothing_in_the_database(): void
     {
         $member = new Member('dora@example.test', 'Dora', self::at('2019-01-01 09:00:00'));
+        $member->lifecycleWarnStage = 2;
+        $member->lifecycleWarnedAt = self::at('2022-06-01 09:00:00');
         $this->save($member);
 
         $id = (int) $member->id;
@@ -110,7 +114,7 @@ final class DoctrineDriverTest extends DoctrineTestCase
         $report = $this->lifecycleOf(Member::class)->observe();
 
         self::assertTrue($report->dryRun);
-        self::assertSame(1, $report->countFor(Member::class, Step::Warn));
+        self::assertSame(0, $report->countFor(Member::class, Step::Warn));
         self::assertSame(1, $report->countFor(Member::class, Step::Disable));
 
         $fresh = $this->reload(Member::class, $id);
@@ -118,8 +122,8 @@ final class DoctrineDriverTest extends DoctrineTestCase
         self::assertSame('dora@example.test', $fresh->email);
         self::assertSame('Dora', $fresh->name);
         self::assertSame('2019-01-01 09:00', $fresh->lastActiveAt?->format('Y-m-d H:i'));
-        self::assertNull($fresh->lifecycleWarnStage);
-        self::assertNull($fresh->lifecycleWarnedAt);
+        self::assertSame(2, $fresh->lifecycleWarnStage);
+        self::assertSame('2022-06-01 09:00', $fresh->lifecycleWarnedAt?->format('Y-m-d H:i'));
         self::assertNull($fresh->disabledAt);
         self::assertNull($fresh->anonymisedAt);
         self::assertSame([], $this->events->names());

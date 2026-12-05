@@ -19,6 +19,10 @@ interface Driver
      * Erase   : disable date <= cutoff (or last sign of life if there is no
      *           disable step), not erased yet.
      *
+     * When $selection->warnedBy is set, keep only rows that received every
+     * reminder (counter >= count($policy->warnBefore)), the last one at or
+     * before that date.
+     *
      * @return iterable<Subject>
      */
     public function candidates(Policy $policy, Selection $selection): iterable;

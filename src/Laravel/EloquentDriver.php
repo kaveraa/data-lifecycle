@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Database\Eloquent\SoftDeletingScope;
 use InvalidArgumentException;
 use Kaveraa\DataLifecycle\Driver;
 use Kaveraa\DataLifecycle\Ending;
@@ -31,8 +32,8 @@ final class EloquentDriver implements Driver, Transactional
      */
     public function candidates(Policy $policy, Selection $selection): iterable
     {
-        $model = $this->model($policy);
-        $query = $model->newQuery();
+        $query = $this->query($policy);
+        $model = $query->getModel();
         $fields = $policy->fields;
 
         if ($selection->step === Step::Warn) {
@@ -55,6 +56,11 @@ final class EloquentDriver implements Driver, Transactional
 
         if ($policy->ending === Ending::Anonymise) {
             $query->whereNull($fields->anonymisedAt);
+        }
+
+        if ($selection->warnedBy !== null) {
+            $query->where($fields->warnStage, '>=', count($policy->warnBefore));
+            $query->where($fields->warnedAt, '<=', $selection->warnedBy);
         }
 
         $query->orderBy($model->getKeyName())->limit($selection->limit);
@@ -131,7 +137,7 @@ final class EloquentDriver implements Driver, Transactional
 
     public function find(Policy $policy, int|string $id): ?Subject
     {
-        $entity = $this->model($policy)->newQuery()->find($id);
+        $entity = $this->query($policy)->find($id);
 
         return $entity instanceof Model ? $this->subject($policy, $entity) : null;
     }
@@ -163,17 +169,36 @@ final class EloquentDriver implements Driver, Transactional
     }
 
     /**
-     * Direct write: no Eloquent event, updated_at is not touched.
+     * A row in the trash still holds personal data, unless a plain delete is all the policy asks.
+     *
+     * @return Builder<Model>
+     */
+    private function query(Policy $policy): Builder
+    {
+        $model = $this->model($policy);
+        $query = $model->newQuery();
+
+        if ($this->usesSoftDeletes($model) && ($policy->ending === Ending::Anonymise || $policy->forceDelete)) {
+            $query->withoutGlobalScope(SoftDeletingScope::class);
+        }
+
+        return $query;
+    }
+
+    /**
+     * Direct write: no Eloquent event, updated_at is not touched. The values
+     * still go through the casts, an encrypted column stays readable.
      *
      * @param array<string, mixed> $values
      */
     private function write(Policy $policy, Subject $subject, array $values): void
     {
         $model = $this->model($policy);
+        $raw = array_intersect_key($model->forceFill($values)->getAttributes(), $values);
 
         $model->newModelQuery()->toBase()
             ->where($model->getKeyName(), '=', $subject->id)
-            ->update($values);
+            ->update($raw);
 
         $entity = $subject->entity;
 
