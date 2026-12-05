@@ -192,6 +192,8 @@ You only add the columns your policy needs.
 | `disabled_at` | only with `#[DisableFirst]` | date, nullable |
 | `anonymised_at` | only with `#[ThenAnonymise]` | date, nullable |
 
+A row whose date is empty is never touched. When you add the column to an existing table, fill it for the rows already there, or they will be kept forever: the example migration starts them from `updated_at`, or `created_at`.
+
 So a `#[KeepFor] + #[ThenDelete]` policy needs **only** the date column. The names can be changed, globally or policy by policy:
 
 ```php
@@ -216,27 +218,27 @@ Once a day is enough. Laravel:
 
 ```php
 // routes/console.php
-Schedule::command('lifecycle:run')->dailyAt('03:30');
+Schedule::command('lifecycle:run')->dailyAt('03:30')->withoutOverlapping();
 ```
 
 Symfony, with cron:
 
 ```
-30 3 * * * /usr/bin/php /var/www/bin/console lifecycle:run
+30 3 * * * flock -n /tmp/lifecycle.lock /usr/bin/php /var/www/bin/console lifecycle:run
 ```
+
+Never let two runs overlap: both would pick the same rows and send the same reminder twice.
 
 A run is made to be stopped and resumed: `--limit` bounds every step, and the next run carries on where it stopped.
 
 ### The first run
 
-On a database that was never cleaned, the whole backlog comes out at once: thousands of rows are already past the deadline. They get their first reminder, then are disabled in the same run, which leaves nobody time to react. Two precautions:
+On a database that was never cleaned, the whole backlog comes out at once: thousands of rows are already past the deadline. Nobody loses access without notice: a late row gets one reminder per run, and is disabled (or erased, without a disable step) only once every reminder has gone out and the last one has run its course. With `#[WarnBefore('7 days')]` as the last reminder, that is at least 7 days after it. Late rows are therefore kept a little longer than `keep_for`, the time to warn the person.
 
-1. Run `lifecycle:report` first, and look at the numbers.
-2. Catch up gently: play `--step=warn` alone for the length of your reminder (30 days if you warn 30 days before), and only then the full command.
+Run `lifecycle:report` first and look at the numbers. To spread the emails over several days, add `--limit`:
 
 ```bash
-php artisan lifecycle:run --step=warn --limit=200   # for 30 days
-php artisan lifecycle:run                           # after that
+php artisan lifecycle:run --limit=200
 ```
 
 ## Observe mode
@@ -257,7 +259,7 @@ Dry run: nothing was written.
  Invitation   erase       1 204   2, 4, 5, 6, 8
 ```
 
-A row that is very late can show up twice, in `warn` and in `disable`: in observe mode nothing is written between the two steps, so the report shows exactly what a real run would do, one step after the other.
+A late row that was never warned shows up in `warn` only: it reaches `disable` once its reminders have run their course.
 
 Let it run for a few weeks in a scheduled task, watch the numbers settle, then remove `--dry-run`. Writing can also be blocked from the configuration while you set things up:
 
@@ -342,6 +344,8 @@ Every field gets a strategy. Without one, `Strategy::Auto` chooses from the name
 | `Strategy::Hash` | a fingerprint: the value does not come back, but two equal values stay equal |
 
 `Strategy::Hash` helps when you need to know that two rows came from the same person, without knowing who. The replacement texts can be changed in the configuration.
+
+A column with a unique index needs a value that differs per row: `Strategy::Email`, `Strategy::Hash` or `Strategy::Nullify`. A fixed text (`Redact`, `Text`, `Auto` on a field without `mail`) breaks the index, and the whole batch fails on every run.
 
 ## The activity signal
 

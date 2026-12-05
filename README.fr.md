@@ -191,6 +191,8 @@ Vous n'ajoutez que les colonnes dont votre règle a besoin.
 | `disabled_at` | seulement avec `#[DisableFirst]` | date, nullable |
 | `anonymised_at` | seulement avec `#[ThenAnonymise]` | date, nullable |
 
+Une ligne dont la date est vide n'est jamais traitée. Quand vous ajoutez la colonne à une table existante, remplissez-la pour les lignes déjà présentes, sinon elles seront gardées pour toujours : la migration d'exemple les fait partir de `updated_at`, ou de `created_at`.
+
 Une règle `#[KeepFor] + #[ThenDelete]` n'a donc besoin **que** de la colonne de date. Les noms se changent, globalement ou règle par règle :
 
 ```php
@@ -215,27 +217,27 @@ Une fois par jour suffit. Laravel :
 
 ```php
 // routes/console.php
-Schedule::command('lifecycle:run')->dailyAt('03:30');
+Schedule::command('lifecycle:run')->dailyAt('03:30')->withoutOverlapping();
 ```
 
 Symfony, avec cron :
 
 ```
-30 3 * * * /usr/bin/php /var/www/bin/console lifecycle:run
+30 3 * * * flock -n /tmp/lifecycle.lock /usr/bin/php /var/www/bin/console lifecycle:run
 ```
+
+Ne laissez jamais deux exécutions se chevaucher : les deux prendraient les mêmes lignes et enverraient deux fois le même rappel.
 
 L'exécution est faite pour être coupée et reprise : `--limit` borne chaque étape, et la commande suivante reprendra là où elle en était.
 
 ### La première exécution
 
-Sur une base qui n'a jamais été nettoyée, tout le retard sort d'un coup : des milliers de lignes sont déjà au-delà de l'échéance. Elles reçoivent leur premier rappel, puis sont désactivées dans la même exécution, ce qui ne laisse à personne le temps de réagir. Deux précautions :
+Sur une base qui n'a jamais été nettoyée, tout le retard sort d'un coup : des milliers de lignes sont déjà au-delà de l'échéance. Personne ne perd son accès sans être prévenu : une ligne en retard reçoit un rappel par exécution, et n'est désactivée (ou effacée, sans étape de désactivation) qu'une fois tous les rappels partis et le dernier arrivé à son terme. Avec `#[WarnBefore('7 days')]` comme dernier rappel, c'est au moins 7 jours après lui. Les lignes en retard sont donc gardées un peu plus longtemps que `keep_for`, le temps de prévenir la personne.
 
-1. Lancez `lifecycle:report` d'abord, et regardez les nombres.
-2. Rattrapez le retard en douceur : jouez `--step=warn` seul pendant la durée de votre rappel (30 jours si vous prévenez 30 jours avant), puis seulement ensuite la commande complète.
+Lancez d'abord `lifecycle:report` et regardez les nombres. Pour étaler les e-mails sur plusieurs jours, ajoutez `--limit` :
 
 ```bash
-php artisan lifecycle:run --step=warn --limit=200   # pendant 30 jours
-php artisan lifecycle:run                           # ensuite
+php artisan lifecycle:run --limit=200
 ```
 
 ## Le mode observation
@@ -256,7 +258,7 @@ Essai a blanc : rien n'a ete ecrit.
  Invitation   erase       1 204   2, 4, 5, 6, 8
 ```
 
-Une ligne très en retard peut apparaître deux fois, dans `warn` et dans `disable` : en observation rien n'est écrit entre les deux étapes, donc le rapport montre bien ce qu'une vraie exécution ferait, l'une après l'autre.
+Une ligne en retard qui n'a jamais été prévenue n'apparaît que dans `warn` : elle passera dans `disable` une fois ses rappels arrivés à leur terme.
 
 Laissez-le tourner quelques semaines dans une tâche planifiée, regardez les nombres se stabiliser, puis enlevez `--dry-run`. On peut aussi bloquer toute écriture depuis la configuration, le temps de la mise en place :
 
@@ -331,6 +333,8 @@ Chaque champ reçoit une stratégie. Sans précision, `Strategy::Auto` choisit d
 | `Strategy::Hash` | une empreinte : la valeur ne revient pas, mais deux valeurs égales le restent |
 
 `Strategy::Hash` sert quand vous avez besoin de savoir que deux lignes venaient de la même personne, sans savoir qui. Les textes de remplacement se changent dans la configuration.
+
+Une colonne avec un index unique demande une valeur différente par ligne : `Strategy::Email`, `Strategy::Hash` ou `Strategy::Nullify`. Un texte fixe (`Redact`, `Text`, `Auto` sur un champ sans `mail`) casse l'index, et tout le lot échoue à chaque exécution.
 
 ## Le signal d'activité
 
