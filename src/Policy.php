@@ -92,11 +92,33 @@ final class Policy
 
     /**
      * Date when the row will have to be disabled (or erased if there is no
-     * disable step), for a given last sign of life.
+     * disable step), for a given last sign of life. A late reminder pushes it
+     * back: the person always gets the time the last reminder promises.
      */
-    public function dueAt(DateTimeImmutable $since): DateTimeImmutable
+    public function dueAt(DateTimeImmutable $since, ?DateTimeImmutable $warnedAt = null): DateTimeImmutable
     {
-        return $this->keepFor->add($since);
+        $due = $this->keepFor->add($since);
+        $last = $this->lastWarning();
+
+        if ($warnedAt === null || $last === null) {
+            return $due;
+        }
+
+        return max($due, $last->add($warnedAt));
+    }
+
+    /**
+     * The first step that removes access waits for every reminder, the last
+     * one sent at least its own duration ago. Null without reminders.
+     */
+    public function warnedCutoff(DateTimeImmutable $now): ?DateTimeImmutable
+    {
+        return $this->lastWarning()?->sub($now);
+    }
+
+    private function lastWarning(): ?Duration
+    {
+        return $this->warnBefore === [] ? null : $this->warnBefore[count($this->warnBefore) - 1];
     }
 
     /**

@@ -136,7 +136,7 @@ final class LifecycleTest extends TestCase
 
     public function test_observe_runs_every_policy_without_writing(): void
     {
-        $this->driver->seed(Row::class, new Row(1, ['last_active_at' => new DateTimeImmutable('2020-01-01'), 'email' => 'lea@example.org']));
+        $this->driver->seed(Row::class, new Row(1, ['last_active_at' => new DateTimeImmutable('2020-01-01'), 'email' => 'lea@example.org', 'lifecycle_warn_stage' => 1, 'lifecycle_warned_at' => new DateTimeImmutable('2020-06-01')]));
 
         $report = $this->lifecycle()->observe();
 
@@ -147,7 +147,7 @@ final class LifecycleTest extends TestCase
 
     public function test_it_can_run_one_policy_only(): void
     {
-        $this->driver->seed(Row::class, new Row(1, ['last_active_at' => new DateTimeImmutable('2020-01-01'), 'email' => 'lea@example.org']));
+        $this->driver->seed(Row::class, new Row(1, ['last_active_at' => new DateTimeImmutable('2020-01-01'), 'email' => 'lea@example.org', 'lifecycle_warn_stage' => 1, 'lifecycle_warned_at' => new DateTimeImmutable('2020-06-01')]));
 
         self::assertSame(1, $this->lifecycle()->runFor(Row::class)->countFor(Row::class, Step::Disable));
     }

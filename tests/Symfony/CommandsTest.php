@@ -37,7 +37,7 @@ final class CommandsTest extends BundleTestCase
     public function test_lifecycle_run_warns_disables_and_deletes(): void
     {
         $container = $this->boot(self::config());
-        [$memberId, $sessionId] = $this->seed($container);
+        [$memberId, $sessionId, $warnedId] = $this->seed($container);
 
         $tester = $this->tester($container, RunCommand::class);
         $tester->execute([], ['decorated' => false]);
@@ -57,8 +57,8 @@ final class CommandsTest extends BundleTestCase
         $member = $entities->find(Member::class, $memberId);
 
         self::assertSame(1, $member->lifecycleWarnStage);
-        self::assertNotNull($member->disabledAt);
-        self::assertNull($member->anonymisedAt);
+        self::assertNull($member->disabledAt);
+        self::assertNotNull($entities->find(Member::class, $warnedId)?->disabledAt);
         self::assertNull($entities->find(Session::class, $sessionId));
     }
 
@@ -154,11 +154,17 @@ final class CommandsTest extends BundleTestCase
         $member = new Member('zoe@example.test', 'Zoe', new DateTimeImmutable('2000-01-01 09:00:00'));
         $session = new Session(new DateTimeImmutable('2000-01-01 09:00:00'));
 
+        // Already warned long ago: ready to be disabled.
+        $warned = new Member('yan@example.test', 'Yan', new DateTimeImmutable('2000-01-01 09:00:00'));
+        $warned->lifecycleWarnStage = 1;
+        $warned->lifecycleWarnedAt = new DateTimeImmutable('2000-06-01 09:00:00');
+
         $entities->persist($member);
         $entities->persist($session);
+        $entities->persist($warned);
         $entities->flush();
 
-        return [(int) $member->id, (int) $session->id];
+        return [(int) $member->id, (int) $session->id, (int) $warned->id];
     }
 
     private function assertNothingChanged(ContainerInterface $container, int $memberId, int $sessionId): void

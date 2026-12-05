@@ -78,9 +78,10 @@ final class Lifecycle
     public function dueAt(object $entity): ?DateTimeImmutable
     {
         $policy = $this->policyOf($entity);
-        $since = $this->driver->subject($policy, $entity)->date($policy->fields->since);
+        $subject = $this->driver->subject($policy, $entity);
+        $since = $subject->date($policy->fields->since);
 
-        return $since === null ? null : $policy->dueAt($since);
+        return $since === null ? null : $policy->dueAt($since, $subject->date($policy->fields->warnedAt));
     }
 
     /**

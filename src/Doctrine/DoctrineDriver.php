@@ -57,6 +57,10 @@ final class DoctrineDriver implements Driver, Transactional
             Step::Erase => $this->forErase($query, $policy, $meta, $selection),
         };
 
+        if ($selection->warnedBy !== null) {
+            $this->andFullyWarned($query, $policy, $meta, $selection->warnedBy);
+        }
+
         return array_map(
             fn (object $entity): Subject => $this->subject($policy, $entity),
             $query->getQuery()->getResult(),
@@ -209,6 +213,24 @@ final class DoctrineDriver implements Driver, Transactional
         $query->setParameter('cutoff', $selection->cutoff);
 
         $this->andNotAnonymised($query, $policy, $meta);
+    }
+
+    /**
+     * Without a property for the reminder date, only the counter is checked.
+     *
+     * @param ClassMetadata<object> $meta
+     */
+    private function andFullyWarned(QueryBuilder $query, Policy $policy, ClassMetadata $meta, DateTimeImmutable $warnedBy): void
+    {
+        $query
+            ->andWhere('COALESCE(e.' . $this->of($meta, $policy->fields->warnStage, 'warn_stage') . ', 0) >= :warn_count')
+            ->setParameter('warn_count', count($policy->warnBefore));
+
+        $warnedAt = $this->names->find($meta, $policy->fields->warnedAt);
+
+        if ($warnedAt !== null) {
+            $query->andWhere('e.' . $warnedAt . ' <= :warned_by')->setParameter('warned_by', $warnedBy);
+        }
     }
 
     /**

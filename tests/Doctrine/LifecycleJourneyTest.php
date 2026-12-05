@@ -48,7 +48,7 @@ final class LifecycleJourneyTest extends DoctrineTestCase
         self::assertTrue($lifecycle->run()->isEmpty());
 
         // Second reminder: seven days before the deadline.
-        $this->clock->moveTo('2022-12-28 12:00:00');
+        $this->clock->moveTo('2022-12-25 12:00:00');
 
         self::assertSame(1, $lifecycle->run()->countFor(Member::class, Step::Warn));
         self::assertSame(2, $this->reload(Member::class, $id)->lifecycleWarnStage);

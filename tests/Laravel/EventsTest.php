@@ -49,7 +49,7 @@ final class EventsTest extends TestCase
         self::assertSame($user->id, $warned?->entity()->getKey());
 
         $this->seen = [];
-        $this->moveTo('2026-12-28 09:00:00');
+        $this->moveTo('2026-12-25 09:00:00');
         $this->lifecycle()->runFor(User::class);
         self::assertSame(['warned:' . $user->id], $this->seen);
         self::assertSame(1, $warned?->warnIndex);

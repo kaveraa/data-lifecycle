@@ -78,6 +78,13 @@ final class ArrayDriver implements Driver
                     : ($since !== null && $since <= $selection->cutoff),
             };
 
+            if ($keep && $selection->warnedBy !== null) {
+                $warnedAt = $this->date($row->get($fields->warnedAt));
+                $keep = (int) ($row->get($fields->warnStage) ?? 0) >= count($policy->warnBefore)
+                    && $warnedAt !== null
+                    && $warnedAt <= $selection->warnedBy;
+            }
+
             if (!$keep) {
                 continue;
             }

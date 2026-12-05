@@ -28,6 +28,7 @@ final class ObserveModeTest extends TestCase
             'email' => 'noa@example.test',
             'last_active_at' => '2023-01-01 00:00:00',
             'lifecycle_warn_stage' => 2,
+            'lifecycle_warned_at' => '2025-01-01 00:00:00',
         ]);
 
         $toErase = User::query()->create([

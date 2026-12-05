@@ -57,6 +57,11 @@ final class EloquentDriver implements Driver, Transactional
             $query->whereNull($fields->anonymisedAt);
         }
 
+        if ($selection->warnedBy !== null) {
+            $query->where($fields->warnStage, '>=', count($policy->warnBefore));
+            $query->where($fields->warnedAt, '<=', $selection->warnedBy);
+        }
+
         $query->orderBy($model->getKeyName())->limit($selection->limit);
 
         $subjects = [];

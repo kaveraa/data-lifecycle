@@ -17,6 +17,8 @@ final class Selection
         public readonly DateTimeImmutable $cutoff,
         public readonly int $warnIndex = 0,
         public readonly int $limit = 1000,
+        /** Set on the first step that removes access: every reminder must have gone out, the last one at or before this date. */
+        public readonly ?DateTimeImmutable $warnedBy = null,
     ) {
     }
 }
