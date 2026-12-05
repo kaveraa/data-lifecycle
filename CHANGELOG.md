@@ -4,7 +4,7 @@
 
 **EN** All important changes of the package are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [semantic versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.1.0] - 2026-12-05
 
 ### Added
 
@@ -88,6 +88,8 @@
 - **FR** Huit stratégies d'anonymisation, cinq événements (`SubjectWarned`, `SubjectDisabled`, `SubjectAnonymised`, `SubjectDeleted`, `SubjectReactivated`) et une horloge remplaçable pour les tests.
   **EN** Eight anonymisation strategies, five events (`SubjectWarned`, `SubjectDisabled`, `SubjectAnonymised`, `SubjectDeleted`, `SubjectReactivated`) and a replaceable clock for tests.
 
+[1.1.0]: https://github.com/kaveraa/data-lifecycle/compare/v1.0.4...v1.1.0
+[1.0.4]: https://github.com/kaveraa/data-lifecycle/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/kaveraa/data-lifecycle/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/kaveraa/data-lifecycle/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/kaveraa/data-lifecycle/compare/v1.0.0...v1.0.1
